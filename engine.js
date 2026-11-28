@@ -7,7 +7,7 @@ import {
   CHANCE_CARDS, CHEST_CARDS, START_MONEY, SPEED_BONUS, GO_SALARY, JAIL_FINE,
   AUCTION_START, AUCTION_STEP, HOUSE_STOCK, HOTEL_STOCK, MAX_PLAYERS, MIN_PLAYERS,
   JAIL_POS, COLORS, fmt,
-} from "../public/data.js";
+} from "./data.js";
 
 export class GameError extends Error {}
 const fail = (msg) => { throw new GameError(msg); };

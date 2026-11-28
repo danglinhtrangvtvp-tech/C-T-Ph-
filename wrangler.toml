@@ -1,9 +1,11 @@
-name = "co-ty-phu"
-main = "src/index.js"
+name = "cotyphu"
+main = "index.js"
 compatibility_date = "2025-09-01"
 
+# Các file giao diện (index.html, style.css, app.js, data.js) nằm ngay thư mục gốc.
+# File .assetsignore loại các file máy chủ / cấu hình khỏi phần giao diện.
 [assets]
-directory = "./public"
+directory = "."
 binding = "ASSETS"
 
 [[durable_objects.bindings]]
