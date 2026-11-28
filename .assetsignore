@@ -1,0 +1,14 @@
+node_modules
+.git
+.wrangler
+dist
+*.mjs
+*.md
+*.toml
+package.json
+package-lock.json
+.gitignore
+.assetsignore
+index.js
+engine.js
+room.js
