@@ -41,6 +41,58 @@ function parseMoney(str) {
   return Math.round(k);
 }
 
+// ---------- Khung cảnh trời mây (vẽ bằng SVG, không dùng ảnh) ----------
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+// Dải mây: các cụm tròn tô chuyển màu trắng → hồng → tím, có bóng phía dưới.
+function cloudSVG({ seed = 1, n = 16, w = 1200, h = 360, rMin = 70, rMax = 150, cls = "" } = {}) {
+  const r = seeded(seed), id = "cg" + seed;
+  let shadow = "", body = "", hi = "";
+  for (let k = 0; k < n; k++) {
+    const cx = (k / (n - 1)) * w + (r() - 0.5) * 60;
+    const rad = rMin + r() * (rMax - rMin);
+    const cy = h - rad * (0.35 + r() * 0.35);
+    shadow += `<circle cx="${cx.toFixed(0)}" cy="${(cy + 14).toFixed(0)}" r="${rad.toFixed(0)}"/>`;
+    body += `<circle cx="${cx.toFixed(0)}" cy="${cy.toFixed(0)}" r="${rad.toFixed(0)}" fill="url(#${id})"/>`;
+    if (r() > 0.45) hi += `<circle cx="${(cx - rad * 0.3).toFixed(0)}" cy="${(cy - rad * 0.45).toFixed(0)}" r="${(rad * 0.28).toFixed(0)}"/>`;
+  }
+  return `<svg class="${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#ffe6f2"/><stop offset=".85" stop-color="#f1d4f0"/><stop offset="1" stop-color="#ddc8f7"/>
+    </linearGradient></defs>
+    <g fill="#cdb4ee" opacity=".55">${shadow}</g>
+    <g>${body}</g>
+    <rect x="0" y="${h - 40}" width="${w}" height="40" fill="#e9d6f7"/>
+    <g fill="#ffffff" opacity=".75">${hi}</g>
+  </svg>`;
+}
+function starSVG(cls, delay) {
+  return `<svg class="star ${cls}" style="animation-delay:${delay}s" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 L25 14 L38 15 L28 24 L31 37 L20 30 L9 37 L12 24 L2 15 L15 14 Z" fill="#ffe07a" stroke="#f3b63c" stroke-width="2.4" stroke-linejoin="round"/></svg>`;
+}
+function castleSVG(cls) {
+  return `<svg class="castle ${cls}" viewBox="0 0 220 200" aria-hidden="true">
+    <path d="M30 120 Q110 210 190 120 Z" fill="#e7c9e8"/>
+    <path d="M40 120 Q110 175 180 120 Z" fill="#d9b8e6"/>
+    <g fill="#f9dbea" stroke="#e9b7d1" stroke-width="2">
+      <rect x="60" y="70" width="100" height="50"/>
+      <rect x="50" y="45" width="22" height="75"/><rect x="148" y="45" width="22" height="75"/><rect x="98" y="30" width="24" height="90"/>
+    </g>
+    <g fill="#f3a9c9"><path d="M47 47 L61 18 L75 47Z"/><path d="M145 47 L159 18 L173 47Z"/><path d="M95 32 L110 2 L125 32Z"/></g>
+    <rect x="102" y="92" width="16" height="28" rx="8" fill="#e9b7d1"/>
+  </svg>`;
+}
+function sceneHTML() {
+  return `
+    ${castleSVG("c1")}${castleSVG("c2")}${castleSVG("c3")}
+    <div class="band back">${cloudSVG({ seed: 7, n: 18, h: 260, rMin: 50, rMax: 110 })}</div>
+    <div class="band mid">${cloudSVG({ seed: 21, n: 14, h: 320, rMin: 70, rMax: 140 })}</div>
+    <div class="band front">${cloudSVG({ seed: 42, n: 12, h: 380, rMin: 90, rMax: 170 })}</div>
+    ${starSVG("s1", 0)}${starSVG("s2", 1.2)}${starSVG("s3", .6)}${starSVG("s4", 2)}${starSVG("s5", 1.6)}${starSVG("s6", .3)}
+    <i class="spark k1"></i><i class="spark k2"></i><i class="spark k3"></i><i class="spark k4"></i><i class="spark k5"></i>`;
+}
+
 // ---------- Trạng thái trang ----------
 const S = {
   code: null, ws: null, you: null, g: null,
@@ -132,7 +184,7 @@ function react(prev) {
   if (g.lastCard && g.lastCard.seq !== S.seenCard) {
     S.seenCard = g.lastCard.seq;
     S.cardShowUntil = Date.now() + 6000;
-    setTimeout(renderCenter, 6100);
+    setTimeout(renderCardPop, 6100);
   }
   if (g.lastRoll && g.lastRoll.seq !== S.seenRoll) {
     S.seenRoll = g.lastRoll.seq;
@@ -184,14 +236,12 @@ function renderHome() {
   $("#app").innerHTML = `
   <main class="home">
     <div class="home-card">
-      <div class="machine" aria-hidden="true">
-        <div class="lcd"><div class="machine-balance">15M</div><div class="machine-caption">Số dư khởi điểm của mỗi người chơi</div></div>
-        <div class="machine-keys"><span></span><span></span><span></span><span></span><span></span><span></span></div>
-      </div>
-      <h1>Cờ Tỷ Phú</h1>
-      <p class="lead">Luật Ultimate Banking, bàn cờ địa danh Việt Nam. Tạo phòng, gửi link cho bạn bè, chơi ngay trên điện thoại.</p>
+      <div class="hero-dice" aria-hidden="true">${cubeHTML(false)}${cubeHTML(false)}</div>
+      <h1 class="title">Cờ Tỷ Phú</h1>
+      <p class="lead">Luật Ultimate Banking, bàn cờ là các địa danh nổi tiếng thế giới. Tạo phòng, gửi link cho bạn bè, chơi ngay trên điện thoại.</p>
       ${S.homeMsg ? `<div class="home-msg">${esc(S.homeMsg)}</div>` : ""}
-      ${connecting ? `<p>Đang vào phòng <b class="num">${esc(S.code)}</b>…</p>` : `
+      <div class="home-box">
+      ${connecting ? `<p style="margin:0;text-align:center">Đang vào phòng <b class="num">${esc(S.code)}</b>…</p>` : `
       <div class="field">
         <label for="name">Tên của bạn</label>
         <input class="input" id="name" maxlength="16" autocomplete="nickname" placeholder="vd: Mạnh" value="${esc(myName())}" />
@@ -208,8 +258,13 @@ function renderHome() {
           <button class="btn" id="join">Vào</button>
         </div>
       `}`}
+      </div>
     </div>
   </main>`;
+  document.querySelectorAll(".hero-dice .cube").forEach((c, k) => {
+    const [rx, ry] = FACE_SHOW[k ? 3 : 5];
+    c.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+  });
   if (connecting) return;
   const saveName = () => {
     const n = $("#name").value.trim();
@@ -258,8 +313,8 @@ function renderLobby() {
   $("#app").innerHTML = `
   <main class="lobby">
     <div class="lobby-head">
-      <div><div class="muted" style="color:#9fbcb7;font-size:13px">Phòng chờ</div><h1>Mã phòng</h1></div>
-      <div class="lcd room-code">${esc(g.code)}</div>
+      <div><div class="muted" style="font-size:13px">Phòng chờ</div><h1>Mã phòng</h1></div>
+      <div class="room-code">${esc(g.code)}</div>
     </div>
     ${!S.connected ? `<p class="conn">Đang kết nối lại…</p>` : ""}
 
@@ -277,7 +332,7 @@ function renderLobby() {
       <ul class="plist">
         ${g.players.map((x) => `
           <li>
-            <span class="chip" style="background:${pcolor(x)}"></span>
+            <span class="kchip">${knightSVG(pcolor(x), "knight mini")}</span>
             <span class="pname">${esc(x.name)}${x.id === S.you ? " (bạn)" : ""}</span>
             ${x.id === g.hostId ? `<span class="tag tag-gold">Chủ phòng</span>` : ""}
             <span class="dot ${online.has(x.id) ? "on" : ""}" title="${online.has(x.id) ? "Đang online" : "Mất kết nối"}"></span>
@@ -296,8 +351,8 @@ function renderLobby() {
           <button class="btn" id="rename">Đổi tên</button>
         </div>
       </div>
-      <div class="colors" role="group" aria-label="Màu quân cờ">
-        ${COLORS.map((c, i) => `<button class="color-btn" style="background:${c}" data-color="${i}" aria-label="${COLOR_NAMES[i]}" aria-pressed="${p.color === i}" ${used.has(i) && p.color !== i ? "disabled" : ""}></button>`).join("")}
+      <p class="muted" style="margin:0 0 8px;font-size:13px">Chọn quân mã của bạn</p><div class="colors" role="group" aria-label="Màu quân mã">
+        ${COLORS.map((c, i) => `<button class="color-btn" data-color="${i}" aria-label="${COLOR_NAMES[i]}" title="${COLOR_NAMES[i]}" aria-pressed="${p.color === i}" ${used.has(i) && p.color !== i ? "disabled" : ""}>${knightSVG(c)}</button>`).join("")}
       </div>
     </section>` : ""}
 
@@ -317,8 +372,8 @@ function renderLobby() {
     <div class="lobby-actions">
       ${host
         ? `<button class="btn btn-primary" id="start" ${g.players.length < MIN_PLAYERS ? "disabled" : ""}>${g.players.length < MIN_PLAYERS ? "Cần ít nhất 2 người để bắt đầu" : `Bắt đầu ván (${g.players.length} người)`}</button>`
-        : `<p style="text-align:center;color:#cfe0dc;margin:4px 0">Chờ chủ phòng bắt đầu ván…</p>`}
-      <button class="btn btn-ghost" style="color:#cfe0dc" id="leave">Rời phòng</button>
+        : `<p style="text-align:center;color:var(--muted);margin:4px 0">Chờ chủ phòng bắt đầu ván…</p>`}
+      <button class="btn btn-ghost" id="leave">Rời phòng</button>
     </div>
   </main>`;
 
@@ -351,6 +406,8 @@ async function copyInvite() {
 }
 
 // ----- Màn chơi -----
+const EDGE = 1.45, UNITS = 2 * EDGE + 9; // kích thước ô góc so với ô thường
+
 function cellPos(i) {
   if (i === 0) return { r: 11, c: 11, side: "bottom", corner: true };
   if (i < 10) return { r: 11, c: 11 - i, side: "bottom" };
@@ -361,31 +418,94 @@ function cellPos(i) {
   if (i === 30) return { r: 1, c: 11, side: "top", corner: true };
   return { r: i - 29, c: 11, side: "right" };
 }
+function axis(n) {
+  if (n === 1) return [0, (EDGE / UNITS) * 100];
+  if (n === 11) return [((UNITS - EDGE) / UNITS) * 100, (EDGE / UNITS) * 100];
+  return [((EDGE + n - 2) / UNITS) * 100, 100 / UNITS];
+}
+function cellBox(i) {
+  const p = cellPos(i);
+  const [x, w] = axis(p.c), [y, h] = axis(p.r);
+  return { x: x + w / 2, y: y + h / 2, w, h, side: p.side, corner: p.corner };
+}
 
-const ICON = { go: "🏁", chest: "🎁", chance: "❓", tax: "💸", station: "🚆", parking: "🅿️", gotojail: "👮", jail: "" };
+const ICON = { go: "🏁", chest: "🎁", chance: "❓", tax: "💸", station: "✈️", parking: "🅿️", gotojail: "👮", jail: "" };
+
+// Quân mã (vẽ tay, không dùng font) – thân, bờm, mõm, đế
+function knightSVG(color, cls = "knight") {
+  const dark = color.toUpperCase() === "#2E2A33";
+  const stroke = dark ? "#0E0C10" : "#3D2433";
+  const eye = dark ? "#FFFFFF" : "#3D2433";
+  return `<svg class="${cls}" viewBox="0 0 64 80" aria-hidden="true">
+    <ellipse cx="32" cy="74" rx="21" ry="5" fill="${stroke}" opacity=".18"/>
+    <path d="M13 72 h38 a3 3 0 0 0 3-3 v-3 a3 3 0 0 0-3-3 h-38 a3 3 0 0 0-3 3 v3 a3 3 0 0 0 3 3z" fill="${color}" stroke="${stroke}" stroke-width="2.4"/>
+    <path d="M17 63 h30 c1-5 0-9-2-12 c-1-2 0-4 1-6 c3-6 4-13 2-20 c-3-10-11-16-20-17 l-2-6 l-4 7 l-2-4 l-3 8 c-6 4-10 10-12 17 c-1 3 1 5 3 6 l3 1 c2 1 5 0 7-2 l3-3 c2 1 3 3 2 6 c-2 4-6 7-7 12 c-1 4 0 8 1 13z" fill="${color}" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M36 14 c6 3 10 9 10 17" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+    <circle cx="26" cy="24" r="2.4" fill="${eye}"/>
+    <path d="M12 39 c2 0 4-1 5-2" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round"/>
+  </svg>`;
+}
+function houseSVG() {
+  return `<svg class="bld" viewBox="0 0 40 44" aria-hidden="true">
+    <path d="M6 20 L20 6 L34 20 V40 H6 Z" fill="#46B26C" stroke="#1F5A33" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M3 22 L20 4 L37 22" fill="none" stroke="#1F5A33" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M20 6 L34 20 V40 H20 Z" fill="#2F8F52" opacity=".55"/>
+    <rect x="11" y="27" width="7" height="13" rx="1" fill="#FFFFFF" stroke="#1F5A33" stroke-width="1.6"/>
+  </svg>`;
+}
+function hotelSVG() {
+  return `<svg class="bld hotel" viewBox="0 0 64 52" aria-hidden="true">
+    <path d="M4 18 L32 4 L60 18 V48 H4 Z" fill="#E8474F" stroke="#7A1D22" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M32 4 L60 18 V48 H32 Z" fill="#B92F37" opacity=".55"/>
+    <g fill="#FFF3F5" stroke="#7A1D22" stroke-width="1.4">
+      <rect x="10" y="23" width="7" height="7" rx="1"/><rect x="21" y="23" width="7" height="7" rx="1"/><rect x="36" y="23" width="7" height="7" rx="1"/><rect x="47" y="23" width="7" height="7" rx="1"/>
+      <rect x="26" y="34" width="12" height="14" rx="1"/>
+    </g>
+  </svg>`;
+}
+
+const view3d = () => store.get("cotyphu:view") !== "2d";
 
 function ensureGameShell() {
   if ($("#board")) return;
   let cells = "";
   for (let i = 0; i < 40; i++) {
     const p = cellPos(i);
-    cells += `<button class="cell side-${p.side}${p.corner ? " corner" : ""}" id="c${i}" data-cell="${i}" style="grid-row:${p.r};grid-column:${p.c}" aria-label="${esc(BOARD[i].name)}"></button>`;
+    cells += `<button class="cell side-${p.side}${p.corner ? " corner" : ""}${BOARD[i].type === "prop" ? " prop" : ""}" id="c${i}" data-cell="${i}" style="grid-row:${p.r};grid-column:${p.c}" aria-label="${esc(BOARD[i].name)}"></button>`;
   }
   $("#app").innerHTML = `
   <div class="game">
     <header class="topbar" id="topbar"></header>
     <div class="layout">
-      <div class="board-wrap">
-        <div class="board" id="board">${cells}<div class="center" id="center"></div></div>
-      </div>
-      <aside class="side">
+      <section class="stage ${view3d() ? "is-3d" : "is-2d"}" id="stage" aria-label="Bàn cờ">
+        <div class="cushion" aria-hidden="true">${cloudSVG({ seed: 5, n: 11, w: 1000, h: 300, rMin: 70, rMax: 130 })}</div>
+        <div class="board-shadow" aria-hidden="true"></div>
+        <div class="board-float">
+          <div class="board" id="board">
+            <div class="slab s3"></div><div class="slab s2"></div><div class="slab s1"></div>
+            <div class="grid" id="grid">${cells}
+              <div class="bfield">
+                <div class="logo"><span>CỜ TỶ PHÚ</span></div>
+                <div class="deck-stack chance"><b>?</b><small>Cơ Hội</small></div>
+                <div class="deck-stack chest"><b>🎁</b><small>Khí Vận</small></div>
+              </div>
+            </div>
+            <div class="pieces" id="pieces"><div id="blds"></div><div id="toks"></div></div>
+          </div>
+        </div>
+        <div class="hud" id="hud"></div>
+        <div class="cardpop-root" id="cardpop"></div>
+      </section>
+      <aside class="side" id="side">
         <div class="dock" id="dock"></div>
         <nav class="tabs" role="tablist" id="tabs"></nav>
         <div class="tabbody" id="tabbody"></div>
       </aside>
     </div>
   </div>`;
-  $("#board").addEventListener("click", (e) => {
+  for (const k of Object.keys(TOK)) delete TOK[k];
+  S.diceShown = null;
+  $("#grid").addEventListener("click", (e) => {
     const b = e.target.closest("[data-cell]");
     if (!b) return;
     const i = Number(b.dataset.cell);
@@ -394,17 +514,42 @@ function ensureGameShell() {
       confirmSheet(`Đi tới ${BOARD[i].name}?`, "Đi tới đây", () => act({ type: "teleport", sq: i }));
       return;
     }
-    openSheet({ kind: "cell", i });
+    openCell(i);
   });
-  $("#center").addEventListener("click", (e) => {
-    if (e.target.closest(".card-pop")) { S.cardShowUntil = 0; renderCenter(); }
-  });
+  $("#cardpop").addEventListener("click", () => { S.cardShowUntil = 0; renderCardPop(); });
+  fitBoard();
+  new ResizeObserver(fitBoard).observe($("#stage"));
+}
+
+// Tính kích thước bàn cờ theo khung (3D: hình thoi rộng gấp √2 cạnh).
+function fitBoard() {
+  const stage = $("#stage"), board = $("#board");
+  if (!stage || !board) return;
+  const w = stage.clientWidth;
+  const is3d = stage.classList.contains("is-3d");
+  const maxH = Math.max(320, window.innerHeight - (window.innerWidth >= 900 ? 90 : 120));
+  let side = is3d ? Math.min(w / 1.5, maxH / 0.95) : Math.min(w - 8, maxH);
+  side = Math.max(220, Math.floor(side));
+  board.style.setProperty("--bs", side + "px");
+  stage.style.setProperty("--bs", side + "px");
+}
+
+function setView(mode) {
+  store.set("cotyphu:view", mode);
+  const st = $("#stage");
+  if (!st) return;
+  st.classList.toggle("is-3d", mode !== "2d");
+  st.classList.toggle("is-2d", mode === "2d");
+  fitBoard();
+  renderTop();
 }
 
 function renderGame() {
   ensureGameShell();
   renderTop();
   renderBoard();
+  syncBuildings();
+  syncTokens();
   renderCenter();
   renderDock();
   renderTabs();
@@ -415,24 +560,25 @@ function renderGame() {
 function renderTop() {
   const g = S.g, p = me();
   $("#topbar").innerHTML = `
-    <button class="code" id="tcode" title="Sao chép link mời">${esc(g.code)}</button>
-    ${!S.connected ? `<span class="conn">Đang kết nối lại…</span>` : !p ? `<span class="conn" style="color:#cfe0dc">Bạn đang xem</span>` : ""}
-    ${p ? `<div class="lcd mymoney ${p.money < 0 ? "neg" : ""}" title="Số dư của bạn">${fmt(p.money)}</div>` : `<span style="margin-left:auto"></span>`}
+    <button class="code" id="tcode" title="Sao chép link mời"><span class="lbl">Phòng </span><b>${esc(g.code)}</b></button>
+    ${!S.connected ? `<span class="conn">Đang kết nối lại…</span>` : !p ? `<span class="conn">Bạn đang xem</span>` : ""}
+    <span class="grow"></span>
+    ${p ? `<div class="mymoney ${p.money < 0 ? "neg" : ""}" title="Số dư của bạn">${knightSVG(pcolor(p), "knight mini")}<span class="num">${fmt(p.money)}</span></div>` : ""}
+    <button class="pill-btn" id="viewbtn" title="Đổi kiểu xem bàn cờ">${view3d() ? "Xem phẳng" : "Xem 3D"}</button>
     <button class="menu-btn" id="menu" aria-label="Mở menu">⋯</button>`;
   $("#tcode").onclick = copyInvite;
   $("#menu").onclick = () => openSheet({ kind: "menu" });
+  $("#viewbtn").onclick = () => setView(view3d() ? "2d" : "3d");
+}
+
+function ownerBadge(p) {
+  return `<span class="own" title="Chủ: ${esc(p.name)}">${knightSVG(pcolor(p), "knight own-k")}</span>`;
 }
 
 function renderBoard() {
   const g = S.g;
-  const byPos = {};
-  const jailed = [];
-  for (const p of g.players) {
-    if (p.bankrupt) continue;
-    if (p.inJail) jailed.push(p);
-    else (byPos[p.pos] ||= []).push(p);
-  }
   const curPos = g.turn ? pl(g.turn.pid)?.pos : null;
+  const curJail = g.turn ? pl(g.turn.pid)?.inJail : false;
   const picking = g.turn?.pid === S.you && g.turn?.pending?.kind === "teleport";
   for (let i = 0; i < 40; i++) {
     const sq = BOARD[i], st = g.props[i];
@@ -441,83 +587,248 @@ function renderBoard() {
     if (sq.price) {
       const gc = GROUPS[sq.group].color;
       if (sq.type === "prop") {
-        let houses = "";
-        if (st?.houses === 5) houses = `<span class="hotel"></span>`;
-        else for (let k = 0; k < (st?.houses || 0); k++) houses += `<span class="house"></span>`;
-        stripe = `<div class="stripe" style="background:${gc}">${houses}</div>`;
+        stripe = `<div class="stripe" style="background:${gc}"></div>`;
         body = `<span class="nm">${esc(sq.short)}</span><span class="pr">${fmt(sq.price)}</span>`;
       } else {
-        const ic = sq.type === "station" ? "🚆" : sq.index === 12 ? "💡" : "🚰";
+        const ic = sq.type === "station" ? "✈️" : sq.index === 12 ? "💡" : "🚰";
         body = `<span class="ico">${ic}</span><span class="nm">${esc(sq.short)}</span><span class="pr">${fmt(sq.price)}</span>`;
       }
-      if (st?.owner) owner = `<span class="owner" style="--owner:${pcolor(pl(st.owner))}"></span>`;
+      if (st?.owner) owner = ownerBadge(pl(st.owner));
     } else if (sq.type === "go") {
-      body = `<span class="ico">${ICON.go}</span><span class="nm">BẮT ĐẦU</span><span class="pr">nhận 2M</span>`;
+      body = `<span class="go-arrow">⟵</span><span class="nm big">BẮT ĐẦU</span><span class="pr">nhận 2M</span>`;
     } else if (sq.type === "jail") {
-      body = `<span class="nm" style="align-self:flex-start;margin:auto 0 6% 6%;text-align:left">Thăm<br>tù</span><div class="jail-box">${jailed.map((p) => `<span class="token${p.id === S.you ? " me" : ""}" style="background:${pcolor(p)}" title="${esc(p.name)}"></span>`).join("")}</div>`;
+      body = `<span class="nm visit">Thăm tù</span><div class="jail-box"><span>Trong tù</span></div>`;
     } else if (sq.type === "tax") {
       body = `<span class="ico">${ICON.tax}</span><span class="nm">${esc(sq.short)}</span><span class="pr">${fmt(sq.amount)}</span>`;
     } else {
-      body = `<span class="ico">${ICON[sq.type] || ""}</span><span class="nm">${esc(sq.short)}</span>`;
+      body = `<span class="ico">${ICON[sq.type] || ""}</span><span class="nm${sq.type === "parking" || sq.type === "gotojail" ? " big" : ""}">${esc(sq.short)}</span>`;
     }
-    const toks = (byPos[i] || []).map((p) => `<span class="token${p.id === S.you ? " me" : ""}" style="background:${pcolor(p)}" title="${esc(p.name)}"></span>`).join("");
-    el.innerHTML = `${stripe}<div class="body">${body}</div>${owner}${toks ? `<div class="tokens">${toks}</div>` : ""}`;
+    el.innerHTML = `${stripe}<div class="body">${body}</div>${owner}`;
     el.classList.toggle("mortgaged", !!st?.mortgaged);
-    el.classList.toggle("here", curPos === i && !pl(g.turn?.pid)?.inJail);
+    el.classList.toggle("owned", !!st?.owner);
+    el.classList.toggle("here", curPos === i && !curJail);
     el.classList.toggle("pick", picking);
   }
 }
 
-function dieHTML(n) {
-  const pips = { 1: [5], 2: [3, 7], 3: [3, 5, 7], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] }[n] || [];
-  const dots = pips.map((k) => `<i style="left:${25 + ((k - 1) % 3) * 25}%;top:${25 + Math.floor((k - 1) / 3) * 25}%"></i>`).join("");
-  return `<span class="die" role="img" aria-label="Xúc xắc ${n}">${dots}</span>`;
-}
-function speedHTML(s) {
-  if (s === null || s === undefined) return "";
-  if (s === "bus") return `<span class="die speed sym" title="Xe buýt">🚌</span>`;
-  if (s === "mr") return `<span class="die speed sym" title="Ngài Monopoly">🎩</span>`;
-  return `<span class="die speed">${s}</span>`;
+// ----- Nhà & khách sạn (đứng thẳng trên dải màu) -----
+function syncBuildings() {
+  const g = S.g, host = $("#blds");
+  if (!host) return;
+  let html = "";
+  for (const i of BUYABLE) {
+    const st = g.props[i];
+    if (!st?.houses) continue;
+    const c = cellBox(i);
+    const inward = { bottom: [0, -1], top: [0, 1], left: [1, 0], right: [-1, 0] }[c.side];
+    const depth = c.side === "left" || c.side === "right" ? c.w : c.h;
+    const sx = c.x + inward[0] * (depth / 2 - depth * 0.1);
+    const sy = c.y + inward[1] * (depth / 2 - depth * 0.1);
+    const along = c.side === "left" || c.side === "right" ? [0, 1] : [1, 0];
+    const len = c.side === "left" || c.side === "right" ? c.h : c.w;
+    if (st.houses === 5) {
+      html += `<div class="piece-at" style="left:${sx}%;top:${sy}%"><div class="bb"><div class="b-wrap hotel-wrap">${hotelSVG()}</div></div></div>`;
+    } else {
+      for (let k = 0; k < st.houses; k++) {
+        const off = (k - (st.houses - 1) / 2) * len * 0.23;
+        html += `<div class="piece-at" style="left:${sx + along[0] * off}%;top:${sy + along[1] * off}%"><div class="bb"><div class="b-wrap">${houseSVG()}</div></div></div>`;
+      }
+    }
+  }
+  if (host.dataset.html !== html) { host.innerHTML = html; host.dataset.html = html; }
 }
 
+// ----- Quân mã: giữ nguyên phần tử, di chuyển từng bước -----
+const TOK = {};
+function tokenSpot(key, k, n) {
+  let x, y;
+  if (key === "J") { const c = cellBox(10); x = c.x + c.w * 0.16; y = c.y - c.h * 0.16; }
+  else if (key === 10) { const c = cellBox(10); x = c.x - c.w * 0.28; y = c.y + c.h * 0.28; }
+  else {
+    const c = cellBox(key);
+    const out = { bottom: [0, 1], top: [0, -1], left: [-1, 0], right: [1, 0] }[c.side];
+    const depth = c.side === "left" || c.side === "right" ? c.w : c.h;
+    const push = c.corner ? 0 : depth * 0.12;
+    x = c.x + out[0] * push; y = c.y + out[1] * push;
+  }
+  if (n > 1) {
+    const slots = [[-1, -0.6], [1, -0.6], [0, 0.7], [-1.6, 0.7], [1.6, 0.7], [0, -1.8]];
+    const [dx, dy] = slots[k % 6];
+    x += dx * 1.5; y += dy * 1.5;
+  }
+  return { x, y };
+}
+function placeTok(el, spot) {
+  el.style.left = spot.x + "%";
+  el.style.top = spot.y + "%";
+}
+function makeToken(p) {
+  const el = document.createElement("div");
+  el.className = "piece-at tok";
+  el.innerHTML = `<div class="bb"><div class="hop">${knightSVG(pcolor(p))}<span class="tag-name"></span></div></div>`;
+  return el;
+}
+function syncTokens() {
+  const g = S.g, layer = $("#toks");
+  if (!layer || !g) return;
+  const alive = g.players.filter((p) => !p.bankrupt);
+  for (const id of Object.keys(TOK)) {
+    if (!alive.some((p) => p.id === id)) { TOK[id].el.remove(); delete TOK[id]; }
+  }
+  const keyOf = (p) => (p.inJail ? "J" : p.pos);
+  const groups = {};
+  for (const p of alive) (groups[keyOf(p)] ||= []).push(p.id);
+  for (const p of alive) {
+    const key = keyOf(p);
+    const spot = tokenSpot(key, groups[key].indexOf(p.id), groups[key].length);
+    let t = TOK[p.id];
+    if (!t) {
+      t = TOK[p.id] = { el: makeToken(p), at: key, busy: false, color: p.color };
+      layer.appendChild(t.el);
+      placeTok(t.el, spot);
+    }
+    if (t.color !== p.color) { t.el.querySelector(".hop").innerHTML = knightSVG(pcolor(p)) + `<span class="tag-name"></span>`; t.color = p.color; }
+    t.el.classList.toggle("me", p.id === S.you);
+    t.el.classList.toggle("turn", g.turn?.pid === p.id);
+    t.el.querySelector(".tag-name").textContent = p.name;
+    t.el.style.zIndex = String(Math.round(spot.y * 10 + spot.x));
+    if (t.busy) continue;
+    if (t.at === key) { t.el.style.transition = "left .25s ease, top .25s ease"; placeTok(t.el, spot); continue; }
+    if (reduceMotion) { t.at = key; t.el.style.transition = "none"; placeTok(t.el, spot); continue; }
+    walkToken(t, key);
+  }
+}
+function pathBetween(from, to) {
+  const fwd = (to - from + 40) % 40, back = (from - to + 40) % 40;
+  if (back > 0 && back <= 3 && fwd > 3) return Array.from({ length: back }, (_, k) => (from - k - 1 + 40) % 40);
+  return Array.from({ length: fwd }, (_, k) => (from + k + 1) % 40);
+}
+function hopTo(t, spot, ms, height) {
+  return new Promise((res) => {
+    t.el.style.transition = `left ${ms}ms linear, top ${ms}ms linear`;
+    placeTok(t.el, spot);
+    const hop = t.el.querySelector(".hop");
+    hop.animate(
+      [{ transform: "translateY(0)" }, { transform: `translateY(-${height}%)`, offset: 0.45 }, { transform: "translateY(0)" }],
+      { duration: ms, easing: "ease-out" }
+    );
+    setTimeout(res, ms);
+  });
+}
+async function walkToken(t, key) {
+  t.busy = true;
+  const from = t.at === "J" ? 10 : t.at;
+  try {
+    if (key === "J") {
+      await hopTo(t, tokenSpot("J", 0, 1), 650, 90);
+    } else {
+      const path = pathBetween(from, key);
+      const ms = Math.max(110, Math.min(240, 3200 / Math.max(1, path.length)));
+      for (const i of path) {
+        if (!$("#toks")?.contains(t.el)) break;
+        await hopTo(t, tokenSpot(i, 0, 1), ms, 38);
+      }
+    }
+  } finally {
+    t.at = key;
+    t.busy = false;
+    syncTokens();
+  }
+}
+
+// ----- Xúc xắc 3D -----
+const FACE_SHOW = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+function pipFace(n) {
+  const pips = { 1: [5], 2: [3, 7], 3: [3, 5, 7], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] }[n];
+  return pips.map((k) => `<i style="left:${25 + ((k - 1) % 3) * 25}%;top:${25 + Math.floor((k - 1) / 3) * 25}%"></i>`).join("");
+}
+function cubeHTML(speed) {
+  const faces = speed
+    ? { 1: "<b>1</b>", 2: "<b>2</b>", 3: "<b>3</b>", 4: "<b class='sym'>🎩</b>", 5: "<b class='sym'>🚌</b>", 6: "<b class='sym'>🎩</b>" }
+    : { 1: pipFace(1), 2: pipFace(2), 3: pipFace(3), 4: pipFace(4), 5: pipFace(5), 6: pipFace(6) };
+  const pos = { 1: "f1", 2: "f2", 3: "f3", 4: "f4", 5: "f5", 6: "f6" };
+  return `<div class="die3d ${speed ? "speed" : ""}"><div class="cube">${Object.keys(faces).map((k) => `<div class="face ${pos[k]}">${faces[k]}</div>`).join("")}</div></div>`;
+}
+const speedFace = (s) => (s === "bus" ? 5 : s === "mr" ? 4 : s);
+function showDice(roll, animate) {
+  const tray = $("#dicetray");
+  if (!tray) return;
+  const vals = [roll.dice[0], roll.dice[1]];
+  const hasSpeed = roll.speed !== null && roll.speed !== undefined;
+  if (tray.dataset.n !== String(hasSpeed ? 3 : 2)) {
+    tray.innerHTML = cubeHTML(false) + cubeHTML(false) + (hasSpeed ? cubeHTML(true) : "");
+    tray.dataset.n = hasSpeed ? 3 : 2;
+  }
+  const cubes = tray.querySelectorAll(".cube");
+  const targets = [...vals, ...(hasSpeed ? [speedFace(roll.speed)] : [])];
+  cubes.forEach((cube, k) => {
+    const [rx, ry] = FACE_SHOW[targets[k]];
+    const end = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+    cube.getAnimations().forEach((a) => a.cancel());
+    if (animate && !reduceMotion) {
+      const sx = 360 * (2 + Math.floor(Math.random() * 2)) + rx;
+      const sy = 360 * (2 + Math.floor(Math.random() * 2)) + ry;
+      cube.animate(
+        [
+          { transform: `translate3d(0,-120%,0) rotateX(${sx + 90}deg) rotateY(${sy - 120}deg) rotateZ(${Math.random() * 180}deg)` },
+          { transform: `translate3d(0,8%,0) rotateX(${rx + 30}deg) rotateY(${ry - 25}deg) rotateZ(0deg)`, offset: 0.7 },
+          { transform: `translate3d(0,-10%,0) rotateX(${rx - 8}deg) rotateY(${ry + 6}deg)`, offset: 0.85 },
+          { transform: end },
+        ],
+        { duration: 1100 + k * 140, easing: "cubic-bezier(.25,.8,.35,1)" }
+      );
+    }
+    cube.style.transform = end;
+  });
+  tray.setAttribute("aria-label", `Xúc xắc: ${vals.join(" và ")}${hasSpeed ? `, xúc xắc tốc độ: ${roll.speed === "bus" ? "xe buýt" : roll.speed === "mr" ? "Ngài Monopoly" : roll.speed}` : ""}`);
+}
+
+// ----- Bảng thông tin nổi trên bàn cờ -----
 function renderCenter() {
-  const g = S.g;
-  if (!g || !$("#center")) return;
+  const g = S.g, hud = $("#hud");
+  if (!g || !hud) return;
   const cur = g.turn ? pl(g.turn.pid) : null;
-  let top = "", mid = "", tick = "";
+  let head = "";
   if (g.phase === "ended") {
     const w = g.result.ranking[0];
-    top = `<span>Kết thúc ván</span>`;
-    mid = `<div class="bank-big">${esc(w.name)}</div><div class="bank-sub">thắng với ${g.result.mode === "cash" ? "số dư" : "tổng tài sản"} ${fmt(g.result.mode === "cash" ? w.cash : w.worth)}</div>`;
+    head = `<div class="hud-chip win">🏆 <b>${esc(w.name)}</b> thắng ván</div>`;
   } else if (g.auction) {
     const a = g.auction;
-    top = `<span class="who">Đấu giá: ${esc(BOARD[a.sq].short)}</span><span class="countdown" data-ends="${a.endsAt}">--</span>`;
-    mid = `<div class="bank-big">${a.high ? fmt(a.high) : "Chưa ai trả"}</div><div class="bank-sub">${a.bidder ? esc(pl(a.bidder)?.name) + " đang dẫn" : `Giá khởi điểm ${fmt(AUCTION_START)}`}</div>`;
-  } else {
-    top = `<span class="who">Lượt: ${esc(cur?.name || "")}</span><span>${cur ? fmt(cur.money) : ""}</span>`;
-    const r = g.lastRoll;
-    mid = r ? `<div class="dice ${S.animateDice && !reduceMotion ? "roll" : ""}">${dieHTML(r.dice[0])}${dieHTML(r.dice[1])}${speedHTML(r.speed)}</div>` : `<div class="dice"><span class="bank-sub">Chưa tung xúc xắc</span></div>`;
+    head = `<div class="hud-chip auction">Đấu giá <b>${esc(BOARD[a.sq].short)}</b> <span class="num">${a.high ? fmt(a.high) : "–"}</span> <span class="countdown" data-ends="${a.endsAt}">--</span></div>`;
+  } else if (cur) {
+    head = `<div class="hud-chip">${knightSVG(pcolor(cur), "knight mini")} Lượt của <b>${esc(cur.name)}</b>${cur.id === S.you ? " (bạn)" : ""}</div>`;
+  }
+  const last = g.log[g.log.length - 1];
+  if (!$("#dicetray")) {
+    hud.innerHTML = `<div class="hud-head" id="hudhead"></div><div class="dicetray" id="dicetray" role="img"></div><div class="ticker" id="ticker"></div>`;
+  }
+  $("#hudhead").innerHTML = head;
+  $("#ticker").textContent = last ? last.text : "";
+  const r = g.lastRoll;
+  if (r && S.diceShown !== r.seq) {
+    showDice(r, S.diceShown !== null || S.animateDice);
+    S.diceShown = r.seq;
+  } else if (!r) {
+    $("#dicetray").innerHTML = "";
+    $("#dicetray").dataset.n = "";
   }
   S.animateDice = false;
-  const last = g.log[g.log.length - 1];
-  tick = last ? esc(last.text) : "";
-  const showCard = g.lastCard && Date.now() < S.cardShowUntil;
-  $("#center").innerHTML = `
-    <div class="board-title">CỜ TỶ PHÚ</div>
-    <div class="bank">
-      <div class="lcd">
-        <div class="bank-top">${top}</div>
-        ${mid}
-        <div class="ticker">${tick}</div>
-      </div>
-      <div class="bank-keys" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
-    </div>
-    ${showCard ? `<div class="card-pop" role="dialog" aria-label="Thẻ bài"><div class="card">
-      <div class="deck ${g.lastCard.deck}">${g.lastCard.deck === "chance" ? "❓ Cơ Hội" : "🎁 Khí Vận"}</div>
+  renderCardPop();
+  updateCountdowns();
+}
+
+function renderCardPop() {
+  const g = S.g, root = $("#cardpop");
+  if (!g || !root) return;
+  const show = g.lastCard && Date.now() < S.cardShowUntil;
+  const key = show ? g.lastCard.seq : "";
+  if (root.dataset.key === String(key)) return;
+  root.dataset.key = key;
+  root.innerHTML = show ? `<div class="card-pop" role="dialog" aria-label="Thẻ bài"><div class="card ${g.lastCard.deck}">
+      <div class="deck">${g.lastCard.deck === "chance" ? "❓ Cơ Hội" : "🎁 Khí Vận"}</div>
       <p>${esc(g.lastCard.text)}</p>
       <small>${esc(pl(g.lastCard.pid)?.name || "")} rút thẻ. Chạm để đóng.</small>
-    </div></div>` : ""}`;
-  updateCountdowns();
+    </div></div>` : "";
 }
 
 function updateCountdowns() {
@@ -633,7 +944,7 @@ function renderDock() {
       if (t.pending?.kind === "buy") what = ` đang cân nhắc mua ${esc(BOARD[t.pending.sq].name)}`;
       else if (t.pending?.kind === "bus") what = " đang chọn số bước đi xe buýt";
       else if (t.pending?.kind === "teleport") what = " đang chọn ô để đi tới";
-      items.push(`<div class="dock-item"><p><span class="chip" style="display:inline-block;vertical-align:-3px;width:14px;height:14px;background:${pcolor(c)}"></span> Đang chờ <b>${esc(c?.name)}</b>${what}…</p><p class="muted" style="font-size:13px">Trong lúc chờ, bạn vẫn xây nhà, thế chấp và giao dịch được.</p></div>`);
+      items.push(`<div class="dock-item"><p><span class="kchip inline">${knightSVG(pcolor(c), "knight mini")}</span> Đang chờ <b>${esc(c?.name)}</b>${what}…</p><p class="muted" style="font-size:13px">Trong lúc chờ, bạn vẫn xây nhà, thế chấp và giao dịch được.</p></div>`);
     }
   }
   $("#dock").innerHTML = items.join("");
@@ -673,12 +984,12 @@ function tabPlayers() {
     if (p.jailCards.length) status.push(`<span class="tag">${p.jailCards.length} thẻ ra tù</span>`);
     if (p.id === g.hostId) status.push(`<span class="tag tag-gold">Chủ phòng</span>`);
     return `<div class="prow ${g.turn?.pid === p.id ? "turn" : ""} ${p.bankrupt ? "dead" : ""}">
-      <span class="chip" style="background:${pcolor(p)}"></span>
+      <span class="kchip">${knightSVG(pcolor(p), "knight mini")}</span>
       <span class="pname">${esc(p.name)}${p.id === S.you ? " (bạn)" : ""} <span class="dot ${online.has(p.id) ? "on" : ""}" style="display:inline-block;vertical-align:1px"></span></span>
       <span class="money ${p.money < 0 ? "neg" : ""}">${fmt(p.money)}</span>
       <div class="meta">
         <span>Tổng tài sản ${fmt(netWorth(p))}</span>
-        <span class="mini">${owned.map((i) => `<i class="${g.props[i].mortgaged ? "mg" : ""}" style="background:${GROUPS[BOARD[i].group].color}" title="${esc(BOARD[i].name)}"></i>`).join("")}</span>
+        <span class="mini">${Object.keys(GROUPS).filter((gk) => owned.some((i) => BOARD[i].group === gk)).map((gk) => `<span class="mini-g" title="${GROUPS[gk].name}">${owned.filter((i) => BOARD[i].group === gk).map((i) => `<i class="${g.props[i].mortgaged ? "mg" : ""}" style="background:${GROUPS[gk].color}" title="${esc(BOARD[i].name)}"></i>`).join("")}</span>`).join("")}</span>
         ${status.join("")}
         ${p.id !== S.you && !p.bankrupt && me() && !me().bankrupt && g.phase === "playing" ? `<button class="btn btn-sm" data-a="trade" data-to="${esc(p.id)}" style="margin-left:auto">Giao dịch</button>` : ""}
       </div>
@@ -828,30 +1139,99 @@ function rentRows(i) {
   }
   if (sq.type === "station") {
     const n = st?.owner ? GROUP_MEMBERS.station.filter((j) => S.g.props[j].owner === st.owner).length : 0;
-    return [1, 2, 3, 4].map((k) => `<tr class="${n === k ? "cur" : ""}"><td>Chủ có ${k} nhà ga</td><td>${fmt(STATION_RENT[k])}</td></tr>`).join("");
+    return [1, 2, 3, 4].map((k) => `<tr class="${n === k ? "cur" : ""}"><td>Chủ có ${k} sân bay</td><td>${fmt(STATION_RENT[k])}</td></tr>`).join("");
   }
   const n = st?.owner ? GROUP_MEMBERS.util.filter((j) => S.g.props[j].owner === st.owner).length : 0;
   return `<tr class="${n === 1 ? "cur" : ""}"><td>Chủ có 1 công ty</td><td>40k × điểm</td></tr><tr class="${n === 2 ? "cur" : ""}"><td>Chủ có 2 công ty</td><td>100k × điểm</td></tr>`;
 }
 
-function sheetCell(i) {
-  const sq = BOARD[i], g = S.g, st = g.props[i];
-  const here = g.players.filter((p) => !p.bankrupt && p.pos === i && !(i === 10 && p.inJail)).map((p) => esc(p.name));
-  let body = "";
-  if (sq.price) {
-    const color = GROUPS[sq.group].color;
-    const owner = st?.owner ? pl(st.owner) : null;
-    body = `<div class="deed">
-      <div class="deed-top" style="background:${color}"><small>Thẻ quyền sở hữu, nhóm ${GROUPS[sq.group].name.toLowerCase()}</small><b>${esc(sq.name)}</b></div>
+function rentNow(i) {
+  const g = S.g, sq = BOARD[i], st = g.props[i];
+  if (!st?.owner || st.mortgaged) return 0;
+  if (sq.type === "prop") {
+    if (st.houses) return sq.rent[st.houses];
+    return GROUP_MEMBERS[sq.group].every((j) => g.props[j].owner === st.owner) ? sq.rent[0] * 2 : sq.rent[0];
+  }
+  if (sq.type === "station") return STATION_RENT[GROUP_MEMBERS.station.filter((j) => g.props[j].owner === st.owner).length];
+  return null;
+}
+
+// Khối thao tác cho ô của chính mình: xây / bán / thế chấp, kèm số liệu trước–sau.
+function manageBlock(i) {
+  const g = S.g, sq = BOARD[i], st = g.props[i], p = me();
+  const rows = [];
+  const full = sq.type === "prop" && GROUP_MEMBERS[sq.group].every((j) => g.props[j].owner === S.you);
+  if (sq.type === "prop" && !st.mortgaged) {
+    const hp = GROUPS[sq.group].house;
+    const reason = canBuild(i);
+    const label = st.houses === 4 ? "Nâng lên khách sạn" : st.houses === 5 ? "Đã có khách sạn" : `Xây nhà thứ ${st.houses + 1}`;
+    const after = st.houses < 5 ? sq.rent[st.houses + 1] : null;
+    const why = !full ? "Cần sở hữu đủ cả bộ màu mới được xây." : reason ? reason + "." : p.money < hp ? `Bạn cần ${fmt(hp)}, đang có ${fmt(p.money)}.` : "";
+    rows.push(`<div class="act-card">
+      <div class="act-top"><span class="act-ico">${st.houses >= 4 ? hotelSVG() : houseSVG()}</span><div><b>${label}</b><small>Giá ${fmt(hp)}${after ? `. Tiền thuê sau khi xây: ${fmt(rentNow(i))} → <b>${fmt(after)}</b>` : ""}</small></div></div>
+      ${why ? `<p class="act-why">${esc(why)}</p>` : ""}
+      <button class="btn btn-primary" data-a="build" data-sq="${i}" ${why || st.houses >= 5 ? "disabled" : ""}>${st.houses === 4 ? "Lên khách sạn" : "Xây nhà"} – trả ${fmt(hp)}</button>
+      <p class="act-note">Ngân hàng còn ${g.houses} nhà, ${g.hotels} khách sạn. Phải xây đều các ô cùng màu.</p>
+    </div>`);
+    if (st.houses) {
+      const maxH = Math.max(...GROUP_MEMBERS[sq.group].map((j) => g.props[j].houses));
+      const back = st.houses === 5 ? 4 : st.houses - 1;
+      rows.push(`<div class="act-card">
+        <div class="act-top"><span class="act-ico sell">↩</span><div><b>Bán ${st.houses === 5 ? "khách sạn (về 4 nhà)" : "1 nhà"}</b><small>Nhận lại ${fmt(hp / 2)} (50% giá). Tiền thuê: ${fmt(rentNow(i))} → ${fmt(back ? sq.rent[back] : sq.rent[0] * 2)}</small></div></div>
+        ${st.houses !== maxH ? `<p class="act-why">Phải bán đều: bán ở ô có nhiều nhà nhất trong bộ trước.</p>` : ""}
+        <button class="btn" data-a="sell" data-sq="${i}" ${st.houses !== maxH ? "disabled" : ""}>Bán – nhận ${fmt(hp / 2)}</button>
+      </div>`);
+    }
+  }
+  const anyHouse = sq.type === "prop" && GROUP_MEMBERS[sq.group].some((j) => g.props[j].houses > 0);
+  if (st.mortgaged) {
+    const cost = unmortgageCost(i);
+    rows.push(`<div class="act-card">
+      <div class="act-top"><span class="act-ico mg">🔓</span><div><b>Giải chấp</b><small>Trả ${fmt(cost)} (giá thế chấp ${fmt(mortgageValue(i))} + 10% lãi). Sau đó ô thu tiền thuê trở lại.</small></div></div>
+      <button class="btn btn-primary" data-a="unmortgage" data-sq="${i}" ${p.money < cost ? "disabled" : ""}>Giải chấp – trả ${fmt(cost)}</button>
+    </div>`);
+  } else {
+    rows.push(`<div class="act-card">
+      <div class="act-top"><span class="act-ico mg">🏦</span><div><b>Thế chấp</b><small>Nhận ngay ${fmt(mortgageValue(i))}. Trong lúc thế chấp, ô này không thu tiền thuê. Chuộc lại mất ${fmt(unmortgageCost(i))}.</small></div></div>
+      ${anyHouse ? `<p class="act-why">Phải bán hết nhà trong bộ màu trước khi thế chấp.</p>` : ""}
+      <button class="btn" data-a="mortgage" data-sq="${i}" ${anyHouse ? "disabled" : ""}>Thế chấp – nhận ${fmt(mortgageValue(i))}</button>
+    </div>`);
+  }
+  return `<h3 class="sheet-sub">Quản lý ô của bạn</h3><div class="act-list">${rows.join("")}</div>`;
+}
+
+function deedHTML(i, compact) {
+  const sq = BOARD[i];
+  const color = GROUPS[sq.group].color;
+  return `<div class="deed ${compact ? "compact" : ""}">
+      <div class="deed-top" style="background:${color}"><small>${sq.type === "prop" ? `Nhóm ${GROUPS[sq.group].name.toLowerCase()}` : GROUPS[sq.group].name}</small><b>${esc(sq.name)}</b></div>
       <table>${rentRows(i)}
         <tr><td>Giá mua</td><td>${fmt(sq.price)}</td></tr>
         <tr><td>Giá trị thế chấp</td><td>${fmt(mortgageValue(i))}</td></tr>
-        <tr><td>Giải chấp</td><td>${fmt(unmortgageCost(i))}</td></tr>
       </table>
-      ${sq.type === "util" ? `<div class="note">Khi dừng ở đây, người dừng tung lại 2 xúc xắc để tính tiền thuê.</div>` : ""}
-      ${sq.type === "prop" ? `<div class="note">Sở hữu đủ bộ màu thì tiền thuê đất trống được nhân đôi.</div>` : ""}
-    </div>
-    <p>${owner ? `Chủ: <b>${esc(owner.name)}</b>${st.houses === 5 ? " · có khách sạn" : st.houses ? ` · ${st.houses} nhà` : ""}${st.mortgaged ? " · <b>đang thế chấp</b>" : ""}` : "Chưa có chủ (thuộc Ngân hàng)."}</p>`;
+      ${!compact && sq.type === "util" ? `<div class="note">Người dừng ở đây tung lại 2 xúc xắc để tính tiền thuê.</div>` : ""}
+      ${!compact && sq.type === "prop" ? `<div class="note">Sở hữu đủ bộ màu thì tiền thuê đất trống được nhân đôi.</div>` : ""}
+    </div>`;
+}
+
+function sheetCell(i) {
+  const sq = BOARD[i], g = S.g, st = g.props[i], p = me();
+  const here = g.players.filter((x) => !x.bankrupt && x.pos === i && !(i === 10 && x.inJail)).map((x) => esc(x.name));
+  let body = "";
+  if (sq.price) {
+    const owner = st?.owner ? pl(st.owner) : null;
+    const status = owner
+      ? `<p class="owner-line">${knightSVG(pcolor(owner), "knight mini")} Chủ: <b>${esc(owner.name)}</b>${owner.id === S.you ? " (bạn)" : ""}${st.houses === 5 ? ", có khách sạn" : st.houses ? `, ${st.houses} nhà` : ""}${st.mortgaged ? ", <b>đang thế chấp</b>" : ""}${rentNow(i) ? `. Tiền thuê hiện tại: <b>${fmt(rentNow(i))}</b>` : ""}</p>`
+      : `<p class="owner-line">Chưa có chủ (thuộc Ngân hàng).</p>`;
+    body = deedHTML(i) + status;
+    const playing = g.phase === "playing" && p && !p.bankrupt;
+    if (playing && owner && owner.id === S.you) body += manageBlock(i);
+    else if (playing && owner && !owner.bankrupt) {
+      const locked = sq.type === "prop" && GROUP_MEMBERS[sq.group].some((j) => g.props[j].houses > 0);
+      body += locked
+        ? `<p class="act-why">Bộ màu này đang có nhà nên chưa giao dịch được. ${esc(owner.name)} phải bán hết nhà trước.</p>`
+        : `<button class="btn btn-primary wide" data-a="tradefor" data-sq="${i}">Đề nghị mua ô này từ ${esc(owner.name)}</button>`;
+    }
   } else {
     const desc = {
       go: "Mỗi lần đi qua hoặc dừng ở đây, nhận 2M từ Ngân hàng.",
@@ -867,6 +1247,16 @@ function sheetCell(i) {
   return `<div class="sheet-head"><h2>${esc(sq.name)}</h2><button class="x" data-close aria-label="Đóng">✕</button></div>
     ${body}
     ${here.length ? `<p class="muted">Đang đứng ở đây: ${here.join(", ")}</p>` : ""}`;
+}
+
+// Bấm vào ô: ô của người khác (giao dịch được) mở thẳng bảng đề nghị mua; còn lại mở chi tiết.
+function openCell(i) {
+  const g = S.g, st = g.props[i], p = me();
+  const owner = st?.owner ? pl(st.owner) : null;
+  const locked = BOARD[i].type === "prop" && GROUP_MEMBERS[BOARD[i].group].some((j) => g.props[j].houses > 0);
+  if (g.phase === "playing" && p && !p.bankrupt && owner && owner.id !== S.you && !owner.bankrupt && !locked) {
+    openTrade(owner.id, { want: { props: [i], cardIdx: [] }, focus: i });
+  } else openSheet({ kind: "cell", i });
 }
 
 function sheetMenu() {
@@ -948,9 +1338,10 @@ function sheetTrade(sh) {
     owner.jailCards.forEach((c, k) => { h += `<label class="check"><input type="checkbox" data-side="${sideKey}" data-card="${c}" data-k="${k}" ${sh[sideKey].cardIdx.includes(k) ? "checked" : ""}/>Thẻ Ra tù miễn phí</label>`; });
     return h || `<p class="muted" style="margin:4px 0">Không có đất/thẻ nào giao dịch được (đất trong bộ màu có nhà phải bán nhà trước).</p>`;
   };
-  return `<div class="sheet-head"><h2>${sh.counterOf ? "Trả giá lại" : "Đề nghị giao dịch"}</h2><button class="x" data-close aria-label="Đóng">✕</button></div>
+  return `<div class="sheet-head"><h2>${sh.counterOf ? "Trả giá lại" : sh.focus !== undefined ? `Mua ${esc(BOARD[sh.focus].name)}` : "Đề nghị giao dịch"}</h2><button class="x" data-close aria-label="Đóng">✕</button></div>
+    ${sh.focus !== undefined ? `${deedHTML(sh.focus, true)}<p class="owner-line">${knightSVG(pcolor(partner), "knight mini")} Chủ: <b>${esc(partner.name)}</b>. Nhập số tiền bạn trả bên dưới (hoặc thêm đất/thẻ để đổi), rồi gửi đề nghị. <button class="btn-link" data-a="cell" data-sq="${sh.focus}">Xem thẻ đất</button></p>` : ""}
     <div class="builder">
-      ${sh.counterOf ? `<p class="muted" style="margin:0">Gửi lại cho <b>${esc(partner.name)}</b>. Đề nghị cũ sẽ được thay bằng đề nghị này.</p>` : `
+      ${sh.focus !== undefined ? "" : sh.counterOf ? `<p class="muted" style="margin:0">Gửi lại cho <b>${esc(partner.name)}</b>. Đề nghị cũ sẽ được thay bằng đề nghị này.</p>` : `
       <div class="field" style="margin:0"><label for="tto" style="color:var(--muted)">Giao dịch với</label>
         <select class="input" id="tto" style="border-color:var(--line)">${others.map((x) => `<option value="${esc(x.id)}" ${x.id === sh.to ? "selected" : ""}>${esc(x.name)} (${fmt(x.money)})</option>`).join("")}</select></div>`}
       <div class="side-box"><h3>Bạn đưa</h3>
@@ -1034,6 +1425,7 @@ document.addEventListener("click", (e) => {
     case "mortgage": confirmSheet(`Thế chấp ${BOARD[sq].name}?`, `Thế chấp, nhận ${fmt(mortgageValue(sq))}`, () => act({ type: "mortgage", sq })); break;
     case "unmortgage": act({ type: "unmortgage", sq }); break;
     case "cell": openSheet({ kind: "cell", i: sq }); break;
+    case "tradefor": { const o = g.props[sq]?.owner; if (o) openTrade(o, { want: { props: [sq], cardIdx: [] }, focus: sq }); break; }
     case "tab": S.tab = b.dataset.tab; renderTabs(); $("#tabs")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" }); break;
     case "bankrupt": confirmSheet("Tuyên bố phá sản?", "Phá sản", () => act({ type: "bankrupt" }), true); break;
     case "resign": confirmSheet("Rời ván? Toàn bộ tài sản của bạn sẽ trả về Ngân hàng.", "Rời ván", () => act({ type: "resign" }), true); break;
@@ -1073,6 +1465,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sheet)
 
 // ---------- Khởi động ----------
 (function init() {
+  const sky = document.querySelector(".sky");
+  if (sky) sky.innerHTML = sceneHTML();
   const code = (new URLSearchParams(location.search).get("room") || "").toUpperCase();
   if (/^[A-Z0-9]{6}$/.test(code)) {
     S.prefill = code;
